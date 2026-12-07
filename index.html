@@ -230,7 +230,7 @@ let V='home',sess=null,flt={t:'',area:'',o:'',b:'',f:''},flash=null,installEvent
 function go(v){if(!R[v])return;if(V==='study'&&v!=='study'&&clockStop(sess))save();V=v;$('#nav').innerHTML=NAV.map(n=>`<button class="${n[0]===v?'on':''}" onclick="go('${n[0]}')" ${n[0]===v?'aria-current="page"':''}><span>${n[1]}</span>${n[2]}</button>`).join('');$('#app').dataset.view=v;$('#app').dataset.session=String(v==='study'&&!!sess);$('#app').innerHTML=R[v]();if(v==='study'&&sess){mountInk();clockRun();clockPaint()}if(v==='cfg'&&installEvent){$('#ib').hidden=false;$('#ib').onclick=()=>installEvent.prompt()}window.scrollTo(0,0)}
 const last=id=>S.h.findLast(h=>h.id===id),wrongIds=()=>S.qs.filter(q=>last(q.id)?.ok===false).map(q=>q.id), due=()=>S.cards.filter(c=>c.due<=today()), eligible=q=>q.situacao!=='anulada'&&!(isMedwaySim(q)&&q.caderno.includes('multi'))&&(q.o!=='real'||q.verificada), matches=(q,t)=>norm([q.enun,q.tema,q.sub].join(' ')).includes(norm(t));
 
-function isMedwaySim(q){return /^medsim-(M8|M7|I4|M6|EA|M5|I3|S1|A3)-\d{3}$/.test(q.id)&&q.banca==='Medway'}
+function isMedwaySim(q){return /^medsim-(M8|M7|I4|M6|EA|M5|I3|S1|A3|I2|A4|I1)-\d{3}$/.test(q.id)&&q.banca==='Medway'}
 function medSimFor(b){return S.qs.filter(q=>isMedwaySim(q)&&b.lessons.some(l=>q.materialChapter===l.id))}
 function medSimBank(id){const b=MED_BLOCKS.find(b=>b.id===id);if(!b)return;flt={t:'',area:'',o:'sim',b:'',f:'',block:id,phase:'',material:'',estilo:''};go('bank')}
 function medSimClear(){delete flt.block;go('bank')}
