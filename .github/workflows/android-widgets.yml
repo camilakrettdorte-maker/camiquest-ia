@@ -37,9 +37,11 @@ jobs:
           assert d['key'].startswith('sb_publishable_')
           print('Resources validated')
           PY
-      - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Build and lint
         working-directory: android-widgets
         run: gradle --no-daemon assembleDebug lintDebug
