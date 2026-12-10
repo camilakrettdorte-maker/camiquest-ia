@@ -69,9 +69,103 @@ public class MainActivity extends Activity {
  throw new IOException("Outra alteração ocorreu ao mesmo tempo. Atualize e tente novamente.");}
  static PendingIntent click(Context c,String kind,String id,String phase,boolean desired,String expected){Intent i=new Intent(c,ActionActivity.class);i.putExtra("kind",kind).putExtra("id",id).putExtra("phase",phase).putExtra("desired",desired).putExtra("expected",expected);i.setData(Uri.parse("camiquest-widget://"+kind+"/"+Uri.encode(id)+"/"+phase+"/"+desired+"/"+expected));return PendingIntent.getActivity(c,0,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
  static PendingIntent openApp(Context c){return PendingIntent.getActivity(c,99,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
- static void add(Context c,RemoteViews v,String text,PendingIntent action){RemoteViews row=new RemoteViews(c.getPackageName(),R.layout.row);row.setTextViewText(R.id.row_text,text);if(action!=null)row.setOnClickPendingIntent(R.id.row_text,action);v.addView(R.id.rows,row);}
- static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("2026-12-07","2026-12-25","2027-01-01").contains(s))return "Pausa planejada";if(d.getDayOfWeek()==DayOfWeek.SUNDAY)return "Descanso / reposição";if(d.getDayOfWeek()==DayOfWeek.SATURDAY)return "Simulado misto";return "Dia livre / reposição";}
- static void render(Context c,int type,int id){try{RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);v.setTextViewText(R.id.title,"CAMIQUEST · "+NAMES[type].toUpperCase(new Locale("pt","BR")));v.setInt(R.id.root,"setBackgroundResource",type==0?R.drawable.today_bg:type==1?R.drawable.week_bg:R.drawable.review_bg);v.setOnClickPendingIntent(R.id.footer,click(c,"web","","",false,""));v.setOnClickPendingIntent(R.id.refresh,click(c,"refresh","","",false,""));v.removeAllViews(R.id.rows);JSONObject cached=get(c,"agenda"),m=cached.optJSONObject("medway");if(!logged(c)||m==null){v.setTextViewText(R.id.status,"Entre para sincronizar");add(c,v,"Toque aqui para entrar na CamiQuest",openApp(c));}else{long synced=cached.optLong("synced");String stamp=Instant.ofEpochMilli(synced).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"));v.setTextViewText(R.id.status,"Atualizado "+stamp+" · ↻ sincronizar");LocalDate t=today();List<Review> rs=reviews(c,m);int rows=0;int height=AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,200);int max=Math.max(2,Math.min(15,(height-68)/27));if(type==0){JSONObject b=blockFor(c,m,t);if(b==null){add(c,v,freeTitle(t),null);rows++;}else{JSONArray lessons=arr(b,"lessons");for(int j=0;j<lessons.length()&&rows<max;j++){JSONObject l=lessons.getJSONObject(j);String lid=l.getString("id");add(c,v,l.getString("title"),null);rows++;for(int k=0;k<3&&rows<max;k++){boolean yes=checked(m,lid,PHASES[k]);add(c,v,(yes?"✓ ":"□ ")+PHASE_LABELS[k],click(c,"step",lid,PHASES[k],!yes,t.toString()));rows++;}}}long pending=rs.stream().filter(r->!r.done&&!r.date.isAfter(t)).count();if(rows<max)add(c,v,"Revisões pendentes: "+pending,click(c,"web","","",false,""));}else if(type==1){LocalDate monday=t.minusDays(t.getDayOfWeek().getValue()-1);String[] days={"SEG","TER","QUA","QUI","SEX","SÁB","DOM"};for(int j=0;j<7&&j<max;j++){LocalDate d=monday.plusDays(j);JSONObject b=blockFor(c,m,d);long n=rs.stream().filter(r->!r.done&&r.date.equals(d)).count();String text=(d.equals(t)?"▶ ":"")+days[j]+" "+shortDate(d)+" · "+(b==null?freeTitle(d):title(b))+(n>0?" · "+n+"R":"");add(c,v,text,click(c,"web","","",false,""));}}else{for(Review r:rs){if(r.done)continue;if(rows++>=max)break;add(c,v,"□ "+shortDate(r.date)+" · D+"+r.n+" "+r.title+(r.date.isBefore(t)?" · atrasada":""),click(c,"review",r.id,"",true,r.date.toString()));}if(rows==0)add(c,v,"Nenhuma revisão pendente.",null);}}AppWidgetManager.getInstance(c).updateAppWidget(id,v);}catch(Exception e){RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);v.setTextViewText(R.id.status,"Abra o app para atualizar.");v.setOnClickPendingIntent(R.id.footer,openApp(c));AppWidgetManager.getInstance(c).updateAppWidget(id,v);}}
+ static final int GREEN=0xff2f5d50,LAVENDER=0xff5b4e72,ROSE=0xff6b4c4a;
+ static RemoteViews line(Context c,String text,PendingIntent action,int ink,int bg,int size,int lines,boolean compact){
+ RemoteViews row=new RemoteViews(c.getPackageName(),bg==0?R.layout.row:R.layout.chip);
+ row.setTextViewText(R.id.row_text,text);row.setTextColor(R.id.row_text,ink);
+ row.setTextViewTextSize(R.id.row_text,android.util.TypedValue.COMPLEX_UNIT_SP,size);
+ row.setInt(R.id.row_text,"setMaxLines",lines);
+ if(bg!=0)row.setInt(R.id.row_text,"setBackgroundResource",bg);
+ if(compact)row.setViewPadding(R.id.row_text,bg==0?0:5,1,bg==0?0:4,1);
+ if(action!=null)row.setOnClickPendingIntent(R.id.row_text,action);
+ return row;
+ }
+ static void add(Context c,RemoteViews v,String text,PendingIntent action){v.addView(R.id.rows,line(c,text,action,GREEN,0,12,2,false));}
+ static String brief(String title){return title.replace("Síndrome Coronariana e Diagnósticos Diferenciais","Síndrome coronariana").replace("Crescimento e Desenvolvimento na Infância e Adolescência","Crescimento e desenvolvimento").replace("Aspectos Históricos do SUS + A Evolução do SUS","História do SUS").replace("Aspectos Históricos do SUS","História do SUS");}
+ static PendingIntent web(Context c){return click(c,"web","","",false,"");}
+ static RemoteViews weekItem(Context c,JSONObject m,List<Review> rs,LocalDate t,LocalDate d,String day,boolean compact)throws Exception{
+ JSONObject b=blockFor(c,m,d);
+ long n=rs.stream().filter(r->!r.done&&r.date.equals(d)).count();
+ String text=day+" "+shortDate(d)+" · "+brief(b==null?freeTitle(d):title(b))+(n>0?" · "+n+"R":"");
+ return line(c,text,web(c),LAVENDER,d.equals(t)?R.drawable.week_chip:R.drawable.week_soft_chip,compact?10:12,1,compact);
+ }
+static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("2026-12-07","2026-12-25","2027-01-01").contains(s))return "Pausa planejada";if(d.getDayOfWeek()==DayOfWeek.SUNDAY)return "Descanso / reposição";if(d.getDayOfWeek()==DayOfWeek.SATURDAY)return "Simulado misto";return "Dia livre / reposição";}
+ static void render(Context c,int type,int id){
+ try{
+ RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);
+ int ink=type==0?GREEN:type==1?LAVENDER:ROSE;
+ int muted=type==0?0xff5e7a70:type==1?0xff7c6f92:0xff8a6a68;
+ v.setTextViewText(R.id.title,"CamiQuest · "+NAMES[type]);
+ v.setTextColor(R.id.title,ink);v.setTextColor(R.id.refresh,ink);v.setTextColor(R.id.status,muted);v.setTextColor(R.id.footer,ink);
+ v.setInt(R.id.root,"setBackgroundResource",type==0?R.drawable.today_bg:type==1?R.drawable.week_bg:R.drawable.review_bg);
+ v.setOnClickPendingIntent(R.id.footer,web(c));
+ v.setOnClickPendingIntent(R.id.refresh,click(c,"refresh","","",false,""));
+ v.removeAllViews(R.id.rows);
+ int height=AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,110);
+ boolean compact=height<175;
+ v.setViewVisibility(R.id.status,compact?View.GONE:View.VISIBLE);
+ JSONObject cached=get(c,"agenda"),m=cached.optJSONObject("medway");
+ if(!logged(c)||m==null){
+ v.setViewVisibility(R.id.status,View.VISIBLE);v.setTextViewText(R.id.status,"Entre para sincronizar");
+ v.addView(R.id.rows,line(c,"Toque aqui para entrar",openApp(c),ink,0,12,2,compact));
+ }else{
+ long synced=cached.optLong("synced");String stamp=Instant.ofEpochMilli(synced).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"));
+ v.setTextViewText(R.id.status,"Atualizado "+stamp);
+ LocalDate t=today();List<Review> rs=reviews(c,m);
+ int bodyHeight=Math.max(38,height-(compact?46:62));
+ if(type==0){
+ JSONObject b=blockFor(c,m,t);
+ long pending=rs.stream().filter(r->!r.done&&!r.date.isAfter(t)).count();
+ if(b==null){v.addView(R.id.rows,line(c,freeTitle(t),null,GREEN,0,13,2,compact));}
+ else{
+ JSONArray lessons=arr(b,"lessons");
+ List<JSONObject> ordered=new ArrayList<>();
+ for(int j=0;j<lessons.length();j++)ordered.add(lessons.getJSONObject(j));
+ // Compact layout prioritizes the first unfinished lesson, with access to the full day below.
+ if(compact)ordered.sort(Comparator.comparing(l->obj(m,"done").has(l.optString("id"))));
+ int visible=compact?1:Math.max(1,Math.min(ordered.size(),bodyHeight/60));
+ for(int j=0;j<visible&&j<ordered.size();j++){
+ JSONObject l=ordered.get(j);String lid=l.getString("id");
+ v.addView(R.id.rows,line(c,brief(l.getString("title")),web(c),GREEN,R.drawable.mint_soft_chip,compact?12:14,2,compact));
+ RemoteViews triple=new RemoteViews(c.getPackageName(),R.layout.triple);
+ int[] slots={R.id.first,R.id.second,R.id.third};
+ String[] labels={"Pré","Aula","Pós"};
+ for(int k=0;k<3;k++){boolean yes=checked(m,lid,PHASES[k]);triple.addView(slots[k],line(c,(yes?"✓ ":"□ ")+labels[k],click(c,"step",lid,PHASES[k],!yes,t.toString()),GREEN,yes?R.drawable.mint_chip:R.drawable.mint_soft_chip,compact?11:12,1,compact));}
+ v.addView(R.id.rows,triple);
+ }
+ if(ordered.size()>visible)v.setTextViewText(R.id.footer,"+"+(ordered.size()-visible)+" aula(s) · "+pending+" revisão(ões) ›");
+ else v.setTextViewText(R.id.footer,pending+" revisão(ões) pendentes · Abrir ›");
+ }
+ if(b==null)v.setTextViewText(R.id.footer,pending+" revisão(ões) pendentes · Abrir ›");
+ }else if(type==1){
+ LocalDate monday=t.minusDays(t.getDayOfWeek().getValue()-1);
+ String[] days={"Seg","Ter","Qua","Qui","Sex","Sáb","Dom"};
+ if(compact){
+ for(int j=0;j<7;j+=2){RemoteViews pair=new RemoteViews(c.getPackageName(),R.layout.pair);
+ pair.addView(R.id.left,weekItem(c,m,rs,t,monday.plusDays(j),days[j],true));
+ if(j+1<7)pair.addView(R.id.right,weekItem(c,m,rs,t,monday.plusDays(j+1),days[j+1],true));
+ v.addView(R.id.rows,pair);}
+ }else{
+ for(int j=0;j<7;j++)v.addView(R.id.rows,weekItem(c,m,rs,t,monday.plusDays(j),days[j],false));
+ }
+ v.setTextViewText(R.id.footer,shortDate(monday)+" – "+shortDate(monday.plusDays(6))+" · Abrir semana ›");
+ }else{
+ List<Review> pending=new ArrayList<>();for(Review r:rs)if(!r.done)pending.add(r);
+ int max=Math.max(1,Math.min(12,bodyHeight/(compact?17:24)));
+ for(int j=0;j<Math.min(max,pending.size());j++){
+ Review r=pending.get(j);boolean late=r.date.isBefore(t),due=r.date.equals(t);
+ int bg=late?R.drawable.late_chip:due?R.drawable.due_chip:R.drawable.future_chip;
+ String label=(late?"Atrasada":due?"Hoje":"Próxima")+" · "+shortDate(r.date)+" · D+"+r.n+" "+brief(r.title);
+ v.addView(R.id.rows,line(c,"□ "+label,click(c,"review",r.id,"",true,r.date.toString()),ROSE,bg,compact?11:12,1,compact));
+ }
+ if(pending.isEmpty())v.addView(R.id.rows,line(c,"✓ Nenhuma revisão pendente",null,ROSE,R.drawable.future_chip,12,2,compact));
+ int remaining=Math.max(0,pending.size()-max);
+ v.setTextViewText(R.id.footer,remaining>0?"+"+remaining+" revisão(ões) · Ver todas ›":"Ver todas as revisões ›");
+ }
+ }
+ AppWidgetManager.getInstance(c).updateAppWidget(id,v);
+ }catch(Exception e){RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);v.setTextViewText(R.id.status,"Abra o app para atualizar.");v.setOnClickPendingIntent(R.id.footer,openApp(c));AppWidgetManager.getInstance(c).updateAppWidget(id,v);}
+ }
  static void renderAll(Context c){AppWidgetManager m=AppWidgetManager.getInstance(c);for(int k=0;k<WIDGETS.length;k++)for(int id:m.getAppWidgetIds(new ComponentName(c,WIDGETS[k])))render(c,k,id);}
  static void schedule(Context c){JobScheduler j=(JobScheduler)c.getSystemService(JOB_SCHEDULER_SERVICE);j.schedule(new JobInfo.Builder(21,new ComponentName(c,RefreshJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0).build());}
  public static class Provider extends AppWidgetProvider{int type(){return 0;}public void onUpdate(Context c,AppWidgetManager m,int[] ids){for(int id:ids)render(c,type(),id);schedule(c);}public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle b){render(c,type(),id);}}
