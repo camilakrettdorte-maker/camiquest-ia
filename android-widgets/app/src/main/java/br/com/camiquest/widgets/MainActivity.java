@@ -71,23 +71,35 @@ public class MainActivity extends Activity {
  static PendingIntent openApp(Context c){return PendingIntent.getActivity(c,99,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
  static final int GREEN=0xff2f5d50,LAVENDER=0xff5b4e72,ROSE=0xff6b4c4a;
  static RemoteViews line(Context c,String text,PendingIntent action,int ink,int bg,int size,int lines,boolean compact){
- RemoteViews row=new RemoteViews(c.getPackageName(),bg==0?R.layout.row:R.layout.chip);
+ return styled(c,text,action,ink,bg,size,lines,compact?1:2,bg==0?R.layout.row:R.layout.chip);
+ }
+ static RemoteViews styled(Context c,String text,PendingIntent action,int ink,int bg,int size,int lines,int pad,int layout){
+ RemoteViews row=new RemoteViews(c.getPackageName(),layout);
  row.setTextViewText(R.id.row_text,text);row.setTextColor(R.id.row_text,ink);
  row.setTextViewTextSize(R.id.row_text,android.util.TypedValue.COMPLEX_UNIT_SP,size);
  row.setInt(R.id.row_text,"setMaxLines",lines);
  if(bg!=0)row.setInt(R.id.row_text,"setBackgroundResource",bg);
- if(compact)row.setViewPadding(R.id.row_text,bg==0?0:5,1,bg==0?0:4,1);
+ int den=Math.max(1,Math.round(c.getResources().getDisplayMetrics().density));
+ row.setViewPadding(R.id.row_text,(bg==0?0:8)*den,pad*den,(bg==0?0:8)*den,pad*den);
  if(action!=null)row.setOnClickPendingIntent(R.id.row_text,action);
  return row;
  }
  static void add(Context c,RemoteViews v,String text,PendingIntent action){v.addView(R.id.rows,line(c,text,action,GREEN,0,12,2,false));}
  static String brief(String title){return title.replace("Síndrome Coronariana e Diagnósticos Diferenciais","Síndrome coronariana").replace("Crescimento e Desenvolvimento na Infância e Adolescência","Crescimento e desenvolvimento").replace("Aspectos Históricos do SUS + A Evolução do SUS","História do SUS").replace("Aspectos Históricos do SUS","História do SUS");}
  static PendingIntent web(Context c){return click(c,"web","","",false,"");}
- static RemoteViews weekItem(Context c,JSONObject m,List<Review> rs,LocalDate t,LocalDate d,String day,boolean compact)throws Exception{
+ static int areaBg(JSONObject b,LocalDate d){
+ if(b==null)return d.getDayOfWeek()==DayOfWeek.SATURDAY?R.drawable.sim_chip:R.drawable.rest_chip;
+ switch(b.optString("k")){case "CM":return R.drawable.cm_chip;case "CG":return R.drawable.cg_chip;case "GO":return R.drawable.go_chip;case "PED":return R.drawable.ped_chip;case "PREV":return R.drawable.prev_chip;case "RAD":return R.drawable.rad_chip;default:return R.drawable.rest_chip;}
+ }
+ static int areaInk(JSONObject b){
+ if(b==null)return LAVENDER;
+ switch(b.optString("k")){case "CM":return GREEN;case "CG":return 0xff74483d;case "GO":return LAVENDER;case "PED":return 0xff70551f;case "PREV":return 0xff48612c;case "RAD":return 0xff415c7b;default:return LAVENDER;}
+ }
+ static RemoteViews weekItem(Context c,JSONObject m,List<Review> rs,LocalDate t,LocalDate d,String day,boolean compact,int pad)throws Exception{
  JSONObject b=blockFor(c,m,d);
  long n=rs.stream().filter(r->!r.done&&r.date.equals(d)).count();
- String text=day+" "+shortDate(d)+" · "+brief(b==null?freeTitle(d):title(b))+(n>0?" · "+n+"R":"");
- return line(c,text,web(c),LAVENDER,d.equals(t)?R.drawable.week_chip:R.drawable.week_soft_chip,compact?10:12,1,compact);
+ String text=(d.equals(t)?"▸ Hoje · ":"")+day+" "+shortDate(d)+" · "+brief(b==null?freeTitle(d):title(b))+(n>0?" · "+n+"R":"");
+ return styled(c,text,web(c),areaInk(b),areaBg(b,d),compact?10:14,compact?1:2,pad,compact?R.layout.chip:R.layout.spaced);
  }
 static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("2026-12-07","2026-12-25","2027-01-01").contains(s))return "Pausa planejada";if(d.getDayOfWeek()==DayOfWeek.SUNDAY)return "Descanso / reposição";if(d.getDayOfWeek()==DayOfWeek.SATURDAY)return "Simulado misto";return "Dia livre / reposição";}
  static void render(Context c,int type,int id){
@@ -112,7 +124,7 @@ static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("202
  long synced=cached.optLong("synced");String stamp=Instant.ofEpochMilli(synced).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"));
  v.setTextViewText(R.id.status,"Atualizado "+stamp);
  LocalDate t=today();List<Review> rs=reviews(c,m);
- int bodyHeight=Math.max(38,height-(compact?46:62));
+ int bodyHeight=Math.max(38,height-(compact?54:76));
  if(type==0){
  JSONObject b=blockFor(c,m,t);
  long pending=rs.stream().filter(r->!r.done&&!r.date.isAfter(t)).count();
@@ -123,14 +135,14 @@ static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("202
  for(int j=0;j<lessons.length();j++)ordered.add(lessons.getJSONObject(j));
  // Compact layout prioritizes the first unfinished lesson, with access to the full day below.
  if(compact)ordered.sort(Comparator.comparing(l->obj(m,"done").has(l.optString("id"))));
- int visible=compact?1:Math.max(1,Math.min(ordered.size(),bodyHeight/60));
+ int visible=compact?1:Math.max(1,Math.min(ordered.size(),bodyHeight/88));
  for(int j=0;j<visible&&j<ordered.size();j++){
  JSONObject l=ordered.get(j);String lid=l.getString("id");
- v.addView(R.id.rows,line(c,brief(l.getString("title")),web(c),GREEN,R.drawable.mint_soft_chip,compact?12:14,2,compact));
+ v.addView(R.id.rows,styled(c,brief(l.getString("title")),web(c),GREEN,R.drawable.mint_soft_chip,compact?14:19,2,compact?2:6,R.layout.theme));
  RemoteViews triple=new RemoteViews(c.getPackageName(),R.layout.triple);
  int[] slots={R.id.first,R.id.second,R.id.third};
  String[] labels={"Pré","Aula","Pós"};
- for(int k=0;k<3;k++){boolean yes=checked(m,lid,PHASES[k]);triple.addView(slots[k],line(c,(yes?"✓ ":"□ ")+labels[k],click(c,"step",lid,PHASES[k],!yes,t.toString()),GREEN,yes?R.drawable.mint_chip:R.drawable.mint_soft_chip,compact?11:12,1,compact));}
+ for(int k=0;k<3;k++){boolean yes=checked(m,lid,PHASES[k]);triple.addView(slots[k],styled(c,(yes?"✓ ":"□ ")+labels[k],click(c,"step",lid,PHASES[k],!yes,t.toString()),GREEN,yes?R.drawable.mint_chip:R.drawable.mint_soft_chip,compact?12:15,1,compact?3:10,R.layout.step));}
  v.addView(R.id.rows,triple);
  }
  if(ordered.size()>visible)v.setTextViewText(R.id.footer,"+"+(ordered.size()-visible)+" aula(s) · "+pending+" revisão(ões) ›");
@@ -142,21 +154,23 @@ static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("202
  String[] days={"Seg","Ter","Qua","Qui","Sex","Sáb","Dom"};
  if(compact){
  for(int j=0;j<7;j+=2){RemoteViews pair=new RemoteViews(c.getPackageName(),R.layout.pair);
- pair.addView(R.id.left,weekItem(c,m,rs,t,monday.plusDays(j),days[j],true));
- if(j+1<7)pair.addView(R.id.right,weekItem(c,m,rs,t,monday.plusDays(j+1),days[j+1],true));
+ pair.addView(R.id.left,weekItem(c,m,rs,t,monday.plusDays(j),days[j],true,1));
+ if(j+1<7)pair.addView(R.id.right,weekItem(c,m,rs,t,monday.plusDays(j+1),days[j+1],true,1));
  v.addView(R.id.rows,pair);}
  }else{
- for(int j=0;j<7;j++)v.addView(R.id.rows,weekItem(c,m,rs,t,monday.plusDays(j),days[j],false));
+ int pad=Math.max(2,Math.min(9,(bodyHeight/7-25)/2));
+ for(int j=0;j<7;j++)v.addView(R.id.rows,weekItem(c,m,rs,t,monday.plusDays(j),days[j],false,pad));
  }
  v.setTextViewText(R.id.footer,shortDate(monday)+" – "+shortDate(monday.plusDays(6))+" · Abrir semana ›");
  }else{
  List<Review> pending=new ArrayList<>();for(Review r:rs)if(!r.done)pending.add(r);
- int max=Math.max(1,Math.min(12,bodyHeight/(compact?17:24)));
+ int max=Math.max(1,Math.min(12,bodyHeight/(compact?19:34)));
  for(int j=0;j<Math.min(max,pending.size());j++){
  Review r=pending.get(j);boolean late=r.date.isBefore(t),due=r.date.equals(t);
  int bg=late?R.drawable.late_chip:due?R.drawable.due_chip:R.drawable.future_chip;
  String label=(late?"Atrasada":due?"Hoje":"Próxima")+" · "+shortDate(r.date)+" · D+"+r.n+" "+brief(r.title);
- v.addView(R.id.rows,line(c,"□ "+label,click(c,"review",r.id,"",true,r.date.toString()),ROSE,bg,compact?11:12,1,compact));
+ int statusInk=late?0xff794439:due?0xff6c541e:GREEN;
+ v.addView(R.id.rows,styled(c,"□ "+label,click(c,"review",r.id,"",true,r.date.toString()),statusInk,bg,compact?11:14,1,compact?2:6,compact?R.layout.chip:R.layout.spaced));
  }
  if(pending.isEmpty())v.addView(R.id.rows,line(c,"✓ Nenhuma revisão pendente",null,ROSE,R.drawable.future_chip,12,2,compact));
  int remaining=Math.max(0,pending.size()-max);
