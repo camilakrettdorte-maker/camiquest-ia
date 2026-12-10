@@ -95,11 +95,27 @@ public class MainActivity extends Activity {
  if(b==null)return LAVENDER;
  switch(b.optString("k")){case "CM":return GREEN;case "CG":return 0xff74483d;case "GO":return LAVENDER;case "PED":return 0xff70551f;case "PREV":return 0xff48612c;case "RAD":return 0xff415c7b;default:return LAVENDER;}
  }
+ static int px(Context c,int dp){return Math.round(dp*c.getResources().getDisplayMetrics().density);}
+ static RemoteViews detailCard(Context c,String meta,String topic,int bg,int metaInk,int topicInk,int pad,int metaSize,int topicSize,int lines,PendingIntent action){
+ RemoteViews row=new RemoteViews(c.getPackageName(),R.layout.detail_card);
+ row.setInt(R.id.card_surface,"setBackgroundResource",bg);
+ row.setViewPadding(R.id.card_surface,px(c,9),px(c,pad),px(c,9),px(c,pad));
+ row.setTextViewText(R.id.card_meta,meta);row.setTextColor(R.id.card_meta,metaInk);
+ row.setTextViewTextSize(R.id.card_meta,android.util.TypedValue.COMPLEX_UNIT_SP,metaSize);
+ row.setTextViewText(R.id.card_topic,topic);row.setTextColor(R.id.card_topic,topicInk);
+ row.setTextViewTextSize(R.id.card_topic,android.util.TypedValue.COMPLEX_UNIT_SP,topicSize);
+ row.setInt(R.id.card_topic,"setMaxLines",lines);
+ if(action!=null)row.setOnClickPendingIntent(R.id.card_surface,action);
+ return row;
+ }
  static RemoteViews weekItem(Context c,JSONObject m,List<Review> rs,LocalDate t,LocalDate d,String day,boolean compact,int pad)throws Exception{
  JSONObject b=blockFor(c,m,d);
  long n=rs.stream().filter(r->!r.done&&r.date.equals(d)).count();
  String text=(d.equals(t)?"▸ Hoje · ":"")+day+" "+shortDate(d)+" · "+brief(b==null?freeTitle(d):title(b))+(n>0?" · "+n+"R":"");
- return styled(c,text,web(c),areaInk(b),areaBg(b,d),compact?10:14,compact?1:2,pad,compact?R.layout.chip:R.layout.spaced);
+ String meta=day+" · "+shortDate(d)+(d.equals(t)?" — Hoje":"")+(n>0?" · "+n+" revisão(ões)":"");
+ String topic=brief(b==null?freeTitle(d):title(b));
+ if(compact)return styled(c,text,web(c),areaInk(b),areaBg(b,d),10,1,pad,R.layout.chip);
+ return detailCard(c,meta,topic,areaBg(b,d),LAVENDER,0xff383c39,pad,10,13,1,web(c));
  }
 static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("2026-12-07","2026-12-25","2027-01-01").contains(s))return "Pausa planejada";if(d.getDayOfWeek()==DayOfWeek.SUNDAY)return "Descanso / reposição";if(d.getDayOfWeek()==DayOfWeek.SATURDAY)return "Simulado misto";return "Dia livre / reposição";}
  static void render(Context c,int type,int id){
@@ -138,7 +154,7 @@ static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("202
  int visible=compact?1:Math.max(1,Math.min(ordered.size(),bodyHeight/88));
  for(int j=0;j<visible&&j<ordered.size();j++){
  JSONObject l=ordered.get(j);String lid=l.getString("id");
- v.addView(R.id.rows,styled(c,brief(l.getString("title")),web(c),GREEN,R.drawable.mint_soft_chip,compact?14:19,2,compact?2:6,R.layout.theme));
+ v.addView(R.id.rows,styled(c,brief(l.getString("title")),web(c),GREEN,0,compact?14:19,2,compact?2:5,R.layout.today_topic));
  RemoteViews triple=new RemoteViews(c.getPackageName(),R.layout.triple);
  int[] slots={R.id.first,R.id.second,R.id.third};
  String[] labels={"Pré","Aula","Pós"};
@@ -146,31 +162,36 @@ static String freeTitle(LocalDate d){String s=d.toString();if(Arrays.asList("202
  v.addView(R.id.rows,triple);
  }
  if(ordered.size()>visible)v.setTextViewText(R.id.footer,"+"+(ordered.size()-visible)+" aula(s) · "+pending+" revisão(ões) ›");
- else v.setTextViewText(R.id.footer,pending+" revisão(ões) pendentes · Abrir ›");
+ else v.setTextViewText(R.id.footer,pending+(pending==1?" revisão pendente":" revisões pendentes")+" · Abrir ›");
  }
- if(b==null)v.setTextViewText(R.id.footer,pending+" revisão(ões) pendentes · Abrir ›");
+ if(b==null)v.setTextViewText(R.id.footer,pending+(pending==1?" revisão pendente":" revisões pendentes")+" · Abrir ›");
  }else if(type==1){
  LocalDate monday=t.minusDays(t.getDayOfWeek().getValue()-1);
  String[] days={"Seg","Ter","Qua","Qui","Sex","Sáb","Dom"};
+ v.setTextViewText(R.id.status,shortDate(monday)+" a "+shortDate(monday.plusDays(6))+" · "+stamp);
  if(compact){
  for(int j=0;j<7;j+=2){RemoteViews pair=new RemoteViews(c.getPackageName(),R.layout.pair);
  pair.addView(R.id.left,weekItem(c,m,rs,t,monday.plusDays(j),days[j],true,1));
  if(j+1<7)pair.addView(R.id.right,weekItem(c,m,rs,t,monday.plusDays(j+1),days[j+1],true,1));
  v.addView(R.id.rows,pair);}
  }else{
- int pad=Math.max(2,Math.min(9,(bodyHeight/7-25)/2));
+ int pad=Math.max(1,Math.min(8,(bodyHeight/7-33)/2));
  for(int j=0;j<7;j++)v.addView(R.id.rows,weekItem(c,m,rs,t,monday.plusDays(j),days[j],false,pad));
  }
  v.setTextViewText(R.id.footer,shortDate(monday)+" – "+shortDate(monday.plusDays(6))+" · Abrir semana ›");
  }else{
  List<Review> pending=new ArrayList<>();for(Review r:rs)if(!r.done)pending.add(r);
- int max=Math.max(1,Math.min(12,bodyHeight/(compact?19:34)));
+ int reviewPad=compact?1:Math.max(2,Math.min(7,(bodyHeight/Math.max(1,Math.min(6,pending.size()))-33)/2));
+ int cardHeight=33+reviewPad*2;
+ int max=Math.max(1,Math.min(12,bodyHeight/(compact?19:cardHeight)));
  for(int j=0;j<Math.min(max,pending.size());j++){
  Review r=pending.get(j);boolean late=r.date.isBefore(t),due=r.date.equals(t);
  int bg=late?R.drawable.late_chip:due?R.drawable.due_chip:R.drawable.future_chip;
  String label=(late?"Atrasada":due?"Hoje":"Próxima")+" · "+shortDate(r.date)+" · D+"+r.n+" "+brief(r.title);
  int statusInk=late?0xff794439:due?0xff6c541e:GREEN;
- v.addView(R.id.rows,styled(c,"□ "+label,click(c,"review",r.id,"",true,r.date.toString()),statusInk,bg,compact?11:14,1,compact?2:6,compact?R.layout.chip:R.layout.spaced));
+ PendingIntent check=click(c,"review",r.id,"",true,r.date.toString());
+ if(compact)v.addView(R.id.rows,styled(c,"□ "+label,check,statusInk,bg,11,1,2,R.layout.chip));
+ else v.addView(R.id.rows,detailCard(c,shortDate(r.date)+" · D+"+r.n+" · "+(late?"Atrasada":due?"Hoje":"Próxima"),"□ "+brief(r.title),bg,ROSE,ROSE,reviewPad,10,14,1,check));
  }
  if(pending.isEmpty())v.addView(R.id.rows,line(c,"✓ Nenhuma revisão pendente",null,ROSE,R.drawable.future_chip,12,2,compact));
  int remaining=Math.max(0,pending.size()-max);
