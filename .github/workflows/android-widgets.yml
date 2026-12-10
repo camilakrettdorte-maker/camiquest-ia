@@ -1,0 +1,55 @@
+name: Android Widgets - APK de teste
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-widgets/**'
+      - '.github/workflows/android-widgets.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Android project
+        run: python3 android-widgets/prepare.py
+      - name: Validate generated resources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          import json
+          root=Path('android-widgets/app/src/main')
+          for p in root.rglob('*.xml'):
+              ET.parse(p)
+          d=json.loads((root/'assets/config.json').read_text())
+          assert len(d['blocks'])==135
+          assert sum(len(b['lessons']) for b in d['blocks'])==161
+          assert d['key'].startswith('sb_publishable_')
+          print('Resources validated')
+          PY
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and lint
+        working-directory: android-widgets
+        run: gradle --no-daemon assembleDebug lintDebug
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-widgets/app/build/outputs/apk/debug/app-debug.apk
+          cp android-widgets/app/build/outputs/apk/debug/app-debug.apk CamiQuest-Widgets-preview.apk
+          sha256sum CamiQuest-Widgets-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CamiQuest-Widgets-preview
+          path: CamiQuest-Widgets-preview.apk
+          if-no-files-found: error
+          retention-days: 30
